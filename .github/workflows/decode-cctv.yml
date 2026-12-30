@@ -1,0 +1,53 @@
+name: Decode corridor CCTV images
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.cctv-upload/**'
+      - '.github/workflows/decode-cctv.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  decode:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode and verify corridor images
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64, hashlib, json, os
+          manifest = ".cctv-upload/manifest.json"
+          if os.path.exists(manifest):
+              with open(manifest) as f:
+                  items = json.load(f)
+              for item in items:
+                  with open(item["encoded"], "r", encoding="ascii") as f:
+                      data = base64.b64decode(f.read(), validate=False)
+                  actual = hashlib.sha256(data).hexdigest()
+                  if actual != item["sha256"]:
+                      raise SystemExit("Checksum mismatch: " + item["path"])
+                  if not data.startswith(b"\xff\xd8"):
+                      raise SystemExit("Not a JPEG: " + item["path"])
+                  os.makedirs(os.path.dirname(item["path"]), exist_ok=True)
+                  with open(item["path"], "wb") as f:
+                      f.write(data)
+                  print(item["path"], len(data), actual)
+          PY
+          touch .nojekyll
+      - name: Commit binary corridor images
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -d .cctv-upload ]; then
+            git rm -r --quiet .cctv-upload
+          fi
+          git add assets/assets/scenes .nojekyll
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+          else
+            git commit -m "Add binary corridor CCTV images"
+            git push
+          fi
