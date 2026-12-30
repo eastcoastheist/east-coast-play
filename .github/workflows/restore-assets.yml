@@ -1,0 +1,74 @@
+name: Restore binary assets
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download binary assets
+        run: |
+          set -euo pipefail
+          BASE="https://ecproductions-hk.github.io/east-coast-play"
+          files="
+          favicon.ico
+          assets/assets/audio/game-music.50e07e361754ccf08b6b6f9751d41c89.mp3
+          assets/assets/brand/geometric-mask-logo.b8d0edc0867388c4642b029cbb256c64.png
+          assets/assets/portraits/crops/dun-card.82f26533322d13c28eb1546161f6daf4.jpg
+          assets/assets/portraits/crops/dun.3b6a7c1dc2ce203a630bd664b9f57eac.jpg
+          assets/assets/portraits/crops/mastermind-female.875d0c28e9ee6d87ea0bf9d1fb031f97.jpg
+          assets/assets/portraits/crops/mastermind-male.add01e748bb64cd4dea0113b43b001b5.jpg
+          assets/assets/portraits/crops/sheng-card.0844ddb96e18dc75e39082c60da59a8f.jpg
+          assets/assets/portraits/crops/sheng.c046b59621e151649df461237b7ccfbd.jpg
+          assets/assets/portraits/crops/xian-card.9baaa5a8c6bcae6390dc23a85e60c460.jpg
+          assets/assets/portraits/crops/xian.2b318afea524a20bac1e079c471d8877.jpg
+          assets/assets/portraits/crops/ying-card.0010ea109fb8b4c0c415c3fff21ff37e.jpg
+          assets/assets/portraits/crops/ying.ec1535edcf88ccf685b4248e5f112de4.jpg
+          assets/assets/scenes/disguise-monitor.f450abfab312ea78763f5ed17c9fb21d.jpg
+          assets/assets/scenes/east-coast-city-map.c8e21ad5eedd1af511a42f8d824965eb.jpg
+          assets/assets/scenes/hidden-threat-monitor.d88532774e85f95377491c67f65a7967.jpg
+          assets/assets/scenes/lobby-monitor.a1fbd37493bb6bb2a98f0cf774ced238.jpg
+          assets/assets/scenes/panic-monitor.e76ba2fa9f89e20f5042699472f1f44a.jpg
+          assets/assets/scenes/vault-lock-cylinder.66aacb16d813f11e8f15b9261c732ba3.png
+          assets/assets/scenes/vault-lock-diagram.65a7e284ae161ddd8d72713a40370942.png
+          assets/assets/scenes/vault-lock-dial-metal.cdec3afdc7ed134a8fd3a847d0425631.png
+          "
+          for f in $files; do
+            mkdir -p "$(dirname "$f")"
+            curl -fsSL "$BASE/$f" -o "$f"
+          done
+          touch .nojekyll
+      - name: Commit binaries
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+            exit 0
+          fi
+          git commit -m "Add web preview images and audio"
+          git push
+      - name: Enable GitHub Pages from main root
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          gh api "repos/${GITHUB_REPOSITORY}/pages" >/tmp/pages.json 2>/tmp/pages.err
+          status=$?
+          if [ $status -ne 0 ]; then
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/pages" \
+              -f "source[branch]=main" \
+              -f "source[path]=/" 
+          else
+            gh api -X PUT "repos/${GITHUB_REPOSITORY}/pages" \
+              -f "source[branch]=main" \
+              -f "source[path]=/" \
+              -F "build_type=legacy"
+          fi
